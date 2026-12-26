@@ -59,7 +59,7 @@
 <label>添加图片<input type="file" multiple name="images" accept="image/jpeg,image/png"></label>
 <span class="muted small" id="image-hint" aria-live="polite">最多 3 张 JPEG 或 PNG，压缩后每张不超过 3 MB、800 万像素。</span><script defer src="{{asset "forum.js"}}"></script>
 {{end}}
-<div class="row"><button class="primary">发布</button><a href="/{{.Data.Code}}">取消</a></div>
+<div class="row"><button class="primary">发布</button><a class="btn" href="/{{.Data.Code}}">取消</a></div>
 </form>
 {{template "foot" .}}{{end}}
 

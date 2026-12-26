@@ -221,6 +221,7 @@ async function switchCanvas(url, push=true){
    syncNavGlide(false);
    syncTelemetry();
    syncSmartBack(document);
+   initAdminNav();
    initModules(document.querySelector('main'));
   };
 
@@ -311,7 +312,7 @@ async function openSheet(url, triggerEl=null, replaceState=false, keepTabs=null)
   const finalUrl=new URL(res.url,location.href);
   const html=await res.text();
   const doc=new DOMParser().parseFromString(html,'text/html');
-  const main=doc.querySelector('main');
+  const main=doc.querySelector('main > .workspace') || doc.querySelector('main');
   if(!res.ok || !main){
    closeSheet(false);
    location.assign(finalUrl);
@@ -523,7 +524,7 @@ document.addEventListener('submit',async e=>{
    const sheetBody=document.getElementById('sheet-body');
    const inner=document.createElement('div');
    inner.className='sheet-inner stack';
-   const m=page.querySelector('main');
+   const m=page.querySelector('main > .workspace') || page.querySelector('main');
    while(m.firstChild)inner.append(m.firstChild);
    sheetBody.textContent='';
    sheetBody.append(inner);
@@ -533,6 +534,7 @@ document.addEventListener('submit',async e=>{
    document.title=page.title;
    syncNavGlide(true);
    syncTelemetry();
+   initAdminNav();
    initModules(document);
   }
  }catch{feedback('连接中断，请确认提交结果后再试')}
@@ -540,7 +542,32 @@ document.addEventListener('submit',async e=>{
 });
 window.addEventListener('pageshow',()=>document.querySelectorAll('[aria-busy]').forEach(el=>el.removeAttribute('aria-busy')));
 
+function initAdminNav(){
+ const toggle=document.getElementById('ops-toggle');
+ if(!toggle)return;
+ const nav=toggle.closest('nav');
+ const params=new URLSearchParams(location.search);
+ let path=location.pathname.replace(/^\/admin\/users\/.+$/, '/admin/users');
+ const section=path.split('/')[1];
+ if(section==='docs'||section==='tech'){
+  if(path==='/docs/new' && params.get('announcement')==='1')path+='?announcement=1';
+  else path='/'+section+(params.get('view')==='review'?'?view=review':'');
+ }else if(path==='/' || /^\/(races\/\d+\/edit|tracks\/\d+\/(entries|score|signup))$/.test(path)){
+  path='/races';
+ }
+ const active=Array.from(nav.querySelectorAll('a')).find(link=>link.getAttribute('href')===path);
+ if(active)active.setAttribute('aria-current','page');
+ toggle.onclick=()=>toggle.setAttribute('aria-expanded',String(toggle.getAttribute('aria-expanded')!=='true'));
+ nav.addEventListener('keydown',event=>{
+  if(event.key==='Escape'&&toggle.getAttribute('aria-expanded')==='true'){
+   toggle.setAttribute('aria-expanded','false');
+   toggle.focus();
+  }
+ });
+}
+
 document.addEventListener('DOMContentLoaded',()=>{
+ initAdminNav();
  syncNavGlide(true);
  syncSmartBack(document);
  syncTelemetry();

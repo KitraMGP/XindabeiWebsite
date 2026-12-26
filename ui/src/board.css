@@ -96,18 +96,6 @@
   transition: color var(--quick);
 }
 
-.compare::before {
-  content: '';
-  width: 9px;
-  height: 9px;
-  border: 2px solid currentColor;
-  transition: background-color var(--quick);
-}
-
-.compare[aria-pressed='true']::before {
-  background: currentColor;
-}
-
 .compare:disabled {
   background: none;
   color: var(--muted);

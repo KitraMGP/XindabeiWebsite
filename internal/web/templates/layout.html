@@ -32,6 +32,8 @@
 {{if or (eq .Active "races") (eq .Active "boards") (eq .Active "submissions")}}<link rel="stylesheet" href="{{asset "race.css"}}">{{end}}
 {{if or (eq .Active "account") (eq .Active "admin")}}<link rel="stylesheet" href="{{asset "auth.css"}}">{{end}}
 {{end}}
+<link rel="stylesheet" href="{{asset "controls.css"}}">
+{{if and (not .Scene) (staff .User)}}<link rel="stylesheet" href="{{asset "admin.css"}}">{{end}}
 </head><body>
 {{template "browser_notice"}}
 <div id="site" hidden inert>
@@ -54,12 +56,17 @@
 {{if .User}}{{if and (staff .User) (not .User.Temporary)}}<a class="nav-link" href="/admin">管理</a>{{end}}<a class="me" title="个人资料" href="/account">{{or .User.Name "个人资料"}}</a>
 {{else}}<a class="nav-link" href="/login" data-sheet>登录</a><a class="btn poster-reg" href="/register" data-sheet>注册</a>{{end}}
 </div></div></header>
-<main class="wrap stack">{{end}}{{end}}
+<main class="wrap stack{{if staff .User}} staff-ui{{if not .User.Temporary}} console{{end}}{{end}}">
+{{if and (staff .User) (not .User.Temporary) (not (and (eq .Active "admin") (eq .Title "管理后台")))}}
+{{template "admin_sidebar" .}}<div class="workspace stack">
+{{end}}{{end}}{{end}}
 {{define "foot"}}{{if .Scene}}</div></div>
 <script defer src="{{asset "timing.js"}}"></script>
 {{if can .User "race.submit"}}<script defer src="{{asset "video.js"}}"></script>{{end}}
 <script type="module" src="{{asset "scene.js"}}"></script>
-{{else}}</main><footer class="foot-bar"><div class="wrap foot-in small muted"><span>湖南科技大学 · 信息学院创新中心</span></div></footer></div>
+{{else}}{{if and (staff .User) (not .User.Temporary) (not (and (eq .Active "admin") (eq .Title "管理后台")))}}</div>{{end}}</main>
+{{if not (staff .User)}}<footer class="foot-bar"><div class="wrap foot-in small muted"><span>湖南科技大学 · 信息学院创新中心</span></div></footer>{{end}}
+</div>
 <div id="stage-veil" class="stage-veil" hidden></div>
 <aside id="stage-sheet" class="stage-sheet" role="dialog" aria-modal="true" aria-label="详情展开层" hidden>
   <div class="sheet-bar">

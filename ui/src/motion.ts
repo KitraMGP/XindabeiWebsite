@@ -36,6 +36,7 @@ export function motion(main: HTMLElement) {
 
   let width = 0, height = 0, slant = 0, base = 1, unit = 1, frame = 0, last = 0;
   let edges = {home: 0, board: 0, edit: 0};
+  let sheetTop = 0, direct = false;
   let homeBottom = 0, tuck = 0, navigationShift = 0;
   let lap: {t: number; out: number; back: number; swap?: () => void} | undefined;
 
@@ -64,7 +65,10 @@ export function motion(main: HTMLElement) {
     if (mode() === 'home') homeBottom = overview.offsetTop + overview.offsetHeight + (overview.offsetParent as HTMLElement).offsetTop;
     // The road fades out behind the text, however far down that reaches.
     if (mode() !== 'home') root.setProperty('--text', `${bottom}px`);
-    if (mode() === 'edit' || mode() === 'directory') root.setProperty('--sheet', `${bottom}px`);
+    if (mode() === 'edit' || mode() === 'directory') {
+      sheetTop = bottom;
+      root.setProperty('--sheet', `${bottom}px`);
+    }
     tuck = compact ? height : width - editor.offsetLeft;
     base = compact ? Math.min(width, Math.max(height * .2, (edges.home - (homeBottom || height * .4) - 4) / .8))
       : Math.min(width * .55, height * 1.06);
@@ -77,7 +81,8 @@ export function motion(main: HTMLElement) {
   }
   function view() {
     const compact = compactLayout.matches;
-    const rank = Math.max(0, camera.x), edit = Math.max(0, -camera.x);
+    // camera.x = rank - edit; nav.x = 1 - rank - edit.
+    const rank = (1 - nav.x + camera.x) / 2, edit = (1 - nav.x - camera.x) / 2;
     const edge = edges.home + (edges.board - edges.home) * rank + (edges.edit - edges.home) * edit;
     const k = 1 - rank * (compact ? .59 : .42) - edit * (compact ? .47 : .55);
     const size = base * k;
@@ -97,8 +102,10 @@ export function motion(main: HTMLElement) {
     const {compact, rank, edit, edge, k, scale, x, y} = view();
     const place = (at: number) => compact ? `translateY(${at}px)` : `translateX(${at}px)`;
     navigation.style.translate = compact ? '' : `${navigationShift * nav.x}px`;
-    standings.style.transform = place(edge - slant + edit * ((compact ? height : width) - edges.edit + slant));
-    editor.style.transform = place((1 - edit) * tuck);
+    const gap = edges.board - slant - (compact ? sheetTop : edges.edit - slant);
+    standings.style.transform = place(direct ? edges.board - slant - edit * gap
+      : edge - slant + edit * ((compact ? height : width) - edges.edit + slant));
+    editor.style.transform = place(direct ? rank * gap : (1 - edit) * tuck);
     track.style.transform = `translate(${x}px,${y}px) scale(${k})`;
     graphic.style.opacity = compact ? String(Math.max(0, 1 - 1.8 * (rank + edit))) : '';
     shade.style.opacity = compact ? '0' : String(rank + edit);
@@ -146,7 +153,8 @@ export function motion(main: HTMLElement) {
   function move(next: Focus | 'directory', instant = false) {
     camera.to = target(next);
     nav.to = next === 'home' ? 1 : 0;
-    if (camera.to < 0 || camera.x < 0) editor.style.visibility = 'visible';
+    direct = !instant && nav.to === 0 && nav.x < .001;
+    editor.style.visibility = camera.to < 0 || (!direct && camera.x < 0) ? 'visible' : 'hidden';
     if (instant || reduced.matches) return jump(camera.to);
     wake();
   }
@@ -196,26 +204,40 @@ export function motion(main: HTMLElement) {
   // A full page load continues from where the previous page left the camera.
   const saved = 'raceCamera';
   function resume(from: string | null) {
-    const [x, at, position] = (from ?? '').split(' ').map(Number);
+    const [x, at, position, top] = (from ?? '').split(' ').map(Number);
     if (!at || Date.now() - at >= 8000) return false;
+    if (mode() === 'board') sheetTop = top ?? edges.board - slant;
     camera.x = x!;
     nav.x = position ?? (x === 0 ? 1 : 0);
     return true;
   }
   window.addEventListener('pagehide', () => {
-    try { sessionStorage.setItem(saved, `${camera.x} ${Date.now()} ${nav.x}`); } catch { /* optional */ }
+    try { sessionStorage.setItem(saved, `${camera.x} ${Date.now()} ${nav.x} ${sheetTop}`); } catch {}
   });
+  function enterPage() {
+    if (reduced.matches || mode() === 'home' || nav.x >= .001) return;
+    const parts = mode() === 'board'
+      ? ['.overview', '.ranking-header', '#rankingList']
+      : ['.overview', '.directory-title', '#editor .desk'];
+    parts.forEach((selector, i) => main.querySelector(selector)?.animate(
+      [{opacity: 0, translate: i ? '0 12px' : 'none'}, {opacity: 1, translate: 'none'}],
+      {duration: 260, delay: i * 40, easing: 'ease-out', fill: 'backwards'}
+    ));
+  }
   window.addEventListener('pageshow', event => {
     if (!event.persisted) return;
-    try { resume(sessionStorage.getItem(saved)); } catch { /* optional */ }
+    try {
+      if (!resume(sessionStorage.getItem(saved))) return;
+      sessionStorage.removeItem(saved);
+    } catch { return; }
     move(mode());
+    enterPage();
   });
 
   return {
     move, change, relay,
     /** Runs once the current motion has come to rest. */
     after(done: () => void) { if (frame) arrivals.push(done); else done(); },
-    /** Shows the first view; returns whether it continues from another page. */
     open(first: Focus | 'directory') {
       layout();
       let continued = false;
@@ -226,7 +248,7 @@ export function motion(main: HTMLElement) {
       main.setAttribute('data-ready', '');
       draw();
       move(first, !continued);
-      return continued && camera.x === target(first);
+      if (continued) enterPage();
     },
     plate(code: string) { plate.textContent = code; },
   };

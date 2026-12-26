@@ -32,7 +32,7 @@
   </div>
 </article>
 {{else}}
-<div class="panel">{{if .Data.Prev}}本页已无记录，请返回上一页。{{else if .Data.Mine}}还没有审核记录。{{else}}当前没有可由你审核的视频。{{end}}</div>
+<div class="panel review-empty">{{if .Data.Prev}}本页已无记录，请返回上一页。{{else if .Data.Mine}}还没有审核记录。{{else}}当前没有可由你审核的视频。{{end}}</div>
 {{end}}
 {{if or .Data.Prev .Data.Next}}<nav class="pagination" aria-label="审核记录翻页">
 {{if .Data.Prev}}<a class="btn" href="?p={{.Data.Prev}}{{if .Data.Mine}}&view=mine{{end}}">上一页</a>{{end}}

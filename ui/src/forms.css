@@ -118,28 +118,19 @@
 .fm-desk .fm-form label.row > input[type=checkbox],
 .fm-desk .fm-form label.row > input[type=radio] {
   flex: none;
-  margin-top: 3px;
+  margin-top: 0;
 }
 
-.fm-desk .fm-form input:where(:not([type=checkbox],[type=file],[type=hidden])) {
+.fm-desk .fm-form input:where(:not([type=checkbox],[type=radio],[type=file],[type=hidden])) {
   width: 100%;
   min-width: 0;
-  min-height: 44px;
   margin: 0;
-  padding: 8px 2px;
-  border: 0;
-  border-bottom: 2px solid var(--ink);
-  border-radius: 0;
-  background: transparent;
-  color: var(--ink);
-  font: 700 16px/1.35 var(--display);
-  font-variant-numeric: tabular-nums;
   appearance: none;
   -webkit-appearance: none;
   transition: border-color var(--quick), background-color var(--quick);
 }
 
-.fm-desk .fm-form input:where(:not([type=checkbox],[type=file],[type=hidden])):focus {
+.fm-desk .fm-form input:where(:not([type=checkbox],[type=radio],[type=file],[type=hidden])):focus {
   outline: none;
   border-bottom-color: var(--red);
 }
@@ -147,7 +138,6 @@
 .fm-desk .fm-form input[readonly],
 .fm-desk .fm-form input:disabled {
   color: var(--muted, #626265);
-  border-bottom-style: dashed;
   cursor: default;
 }
 
@@ -227,7 +217,6 @@
 
 .fm-desk .timing input[name=raw_seconds] {
   min-height: 0;
-  padding: 4px 0 8px;
   font: 900 clamp(40px, 6.4vw, 68px)/1 var(--sans);
   letter-spacing: -.065em;
   caret-color: var(--red);

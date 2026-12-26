@@ -59,5 +59,5 @@ export function mountDirectory(page: string, source: HTMLElement, camera: Return
   titleBar.className = 'directory-title';
   titleBar.textContent = label;
   desk.before(titleBar);
-  if (camera.open('directory')) desk.animate([{opacity: 0, translate: '0 8px'}, {opacity: 1, translate: 'none'}], {duration: 240, easing: 'ease-out'});
+  camera.open('directory');
 }

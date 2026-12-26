@@ -1,0 +1,120 @@
+:root {
+  --control-height:48px;
+  --control-pad:12px;
+  --action-pad:18px;
+}
+body :is(button.primary,.compare,.btn,.step,.actions a,.pt-right>a,#toBoard,#actions :is(a,button),
+  .forum-search button,.fm-desk [data-video] button,.fm-desk .history-row .btn,
+  .fm-desk .video-consent button,.wrap form button:not([class]),button.danger),
+.fm-desk [data-video] input[type=file]::file-selector-button {
+  box-sizing:border-box;
+  min-height:var(--control-height);
+  padding:0 var(--action-pad);
+  border:0;
+  border-radius:0;
+  font:800 16px/1.35 var(--sans,system-ui,sans-serif);
+  text-align:center;
+  justify-content:center;
+  gap:10px;
+}
+body :is(.btn:not(.primary,.danger),.wrap form button:not([class]),.forum-search button) {
+  background:color-mix(in srgb,var(--ink) 15%,var(--paper));
+  color:var(--ink);
+  text-decoration:none;
+}
+body :is(.btn:not(.primary,.danger),.wrap form button:not([class]),.forum-search button):hover:not(:disabled) {
+  background:color-mix(in srgb,var(--ink) 25%,var(--paper));
+  color:var(--ink);
+}
+body :is(.btn.danger,button.danger) {
+  background:#c62c19;
+  color:white;
+}
+body :is(.btn.danger,button.danger):hover:not(:disabled) {background:#a62010;color:white}
+body :is(input:not([type=checkbox],[type=radio],[type=hidden],[type=file],[type=range],[type=color],[type=button],[type=submit],[type=reset]),
+  textarea,select:not([multiple],[size])) {
+  box-sizing:border-box;
+  min-width:0;
+  min-height:var(--control-height);
+  padding:var(--control-pad);
+  background:transparent;
+  border:0;
+  border-bottom:2px dashed currentColor;
+  border-radius:0;
+  box-shadow:none;
+  font:700 16px/1.35 var(--sans,system-ui,sans-serif);
+  color:var(--ink);
+}
+body :is(input,textarea,select):is(:focus,[aria-invalid=true]):not([type=checkbox],[type=radio]) {
+  border-bottom-color:var(--red,var(--accent));
+  box-shadow:none;
+}
+body :is(input,textarea,select):is(:disabled,[readonly]) {color:var(--muted)}
+body select:not([multiple],[size]) {
+  appearance:none;
+  padding-right:42px;
+  background-image:linear-gradient(45deg,transparent 50%,currentColor 50%),
+    linear-gradient(135deg,currentColor 50%,transparent 50%);
+  background-position:right 20px center,right 14px center;
+  background-size:6px 6px;
+  background-repeat:no-repeat;
+  cursor:pointer;
+}
+body select:disabled {cursor:not-allowed;opacity:.65}
+@supports (appearance:base-select) {
+  body select:not([multiple],[size]),select:not([multiple],[size])::picker(select) {appearance:base-select}
+  select::picker-icon {display:none}
+  select::picker(select) {
+    margin-block:6px;
+    padding:6px;
+    border:1px solid color-mix(in srgb,var(--ink) 25%,transparent);
+    border-radius:0;
+    background:var(--paper);
+    color:var(--ink);
+    box-shadow:0 12px 30px #0002;
+    max-height:min(340px,50dvh);
+  }
+  select:not([multiple],[size]) option {
+    display:flex;
+    align-items:center;
+    padding:12px 16px;
+    min-height:48px;
+    font:700 16px/1.35 var(--sans,system-ui,sans-serif);
+    border-radius:0;
+    cursor:pointer;
+  }
+  select option::checkmark {order:1;margin-inline-start:auto}
+  select option:is(:hover,:focus-visible):not(:disabled) {background:color-mix(in srgb,var(--ink) 8%,transparent)}
+  select option:checked {color:var(--red,var(--accent));background:color-mix(in srgb,currentColor 10%,transparent)}
+  select option:disabled {color:var(--muted);opacity:.6;cursor:not-allowed}
+}
+
+body input[type=checkbox],.compare::before,body input[type=radio] {
+  appearance:none;
+  box-sizing:border-box;
+  width:20px;
+  height:20px;
+  min-height:0;
+  flex:0 0 20px;
+  padding:0;
+  margin:0;
+  border:2px solid var(--red,var(--accent));
+  border-radius:0;
+  background:transparent;
+  cursor:pointer;
+}
+.compare::before {content:''}
+body input[type=checkbox]:checked {border-color:transparent}
+input[type=checkbox]:checked::before {content:"";display:block;width:20px;height:20px;margin:-2px}
+input[type=checkbox]:checked::before,.compare[aria-pressed=true]::before {
+  background:var(--red,var(--accent));
+  mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath fill-rule='evenodd' d='M0 0H20V20H0ZM3 10L5 8L8 11L15 4L17 6L8 15Z'/%3E%3C/svg%3E") center/100% 100% no-repeat;
+}
+body input[type=radio] {border-radius:50%}
+body input[type=radio]:checked {background:radial-gradient(circle,var(--red,var(--accent)) 45%,transparent 48%)}
+input:is([type=checkbox],[type=radio]):disabled {opacity:.45;cursor:not-allowed}
+input:is([type=checkbox],[type=radio]):focus-visible {outline:2px solid var(--ink);outline-offset:3px}
+@media (forced-colors:active) {
+  body input:is([type=checkbox],[type=radio]) {appearance:auto}
+  input[type=checkbox]:checked::before {display:none}
+}
