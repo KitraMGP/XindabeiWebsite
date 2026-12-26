@@ -99,6 +99,10 @@ func TestSubmissionLatest(t *testing.T) {
 		t.Fatal("a pending attempt appeared on the public board")
 	}
 	run(1, "/tracks/1/score", url.Values{"submission": {"1"}, "decision": {"restore"}}, 400)
+	run(5, "/admin/log", nil, 403)
+	exec("ALTER TABLE audit_log ADD CONSTRAINT simulate_failure CHECK (category <> '审核')")
+	run(5, "/tracks/1/review", approve, 500)
+	exec("ALTER TABLE audit_log DROP CONSTRAINT simulate_failure")
 	run(5, "/tracks/1/review", approve, 303)
 	run(1, "/tracks/1/review", approve, 400)
 	if html := run(5, "/admin/reviews?view=mine", nil, 200); !strings.Contains(html, video(1)) || !strings.Contains(html, "当前成绩") {
@@ -246,4 +250,31 @@ func TestSubmissionLatest(t *testing.T) {
 	if strings.Contains(run(1, "/tracks/1/entries", nil, 200), "甲队") {
 		t.Fatal("captain removal must dissolve the entire team")
 	}
+	// The review, its original author and the later deletion must outlive both
+	// the submission and the team. A failed or repeated review leaves no decision.
+	exec("UPDATE users SET name='改名后' WHERE id=5")
+	log := run(1, "/admin/log?submission=1&team=1", nil, 200)
+	for _, part := range []string{"甲队", "提交成绩", "成员5 #5", "审核通过", "作废成绩", "删除成绩和视频", "12 s", video(1)} {
+		if !strings.Contains(log, part) {
+			t.Fatalf("missing evidence %s", part)
+		}
+	}
+	if strings.Contains(log, "乙队") || strings.Contains(log, "改名后") {
+		t.Fatal("wrong team or live author name in history")
+	}
+	if html := run(1, "/admin/log?category=审核&actor=5", nil, 200); strings.Count(html, "<article") != 1 || !strings.Contains(html, "待审核") || !strings.Contains(html, "12 s") {
+		t.Fatal("wrong review history")
+	}
+	if html := run(1, "/admin/log?q=计时器", nil, 200); !strings.Contains(html, "未拍到计时器") || strings.Contains(html, "甲队") {
+		t.Fatal("missing rejection evidence")
+	}
+	exec("INSERT INTO user_permissions VALUES (6,'system.log',true)")
+	if html := run(6, "/admin/log?submission=1", nil, 200); strings.Contains(html, "成员5") || !strings.Contains(html, "用户 #5") {
+		t.Fatal("log-only access must not grant names")
+	}
+	if html := run(6, "/admin/log?q=成员5", nil, 200); strings.Contains(html, "<article") {
+		t.Fatal("restricted names searchable")
+	}
+	exec("DELETE FROM user_permissions WHERE permission='system.log'")
+	run(6, "/admin/log", nil, 403)
 }

@@ -158,6 +158,15 @@ func (a *handler) forumCreate(w http.ResponseWriter, r *http.Request, b *forumBo
 		_, err = tx.Exec(ctx, "UPDATE forum_posts SET bumped_at=clock_timestamp() WHERE id=$1", parent)
 	}
 	if err == nil {
+		action := "发布主题"
+		if reply {
+			action = "发表评论"
+		} else if announcement {
+			action = "发布公告"
+		}
+		err = (web.AuditEvent{Category: "内容", Action: action, Detail: fmt.Sprintf("%s #%d", b.Code, id)}).Record(ctx, tx, b.UID)
+	}
+	if err == nil {
 		err = tx.Commit(ctx)
 	}
 	if err != nil {
@@ -211,23 +220,29 @@ func (a *handler) forumAction(w http.ResponseWriter, r *http.Request, b *forumBo
 		forumForbidden(w, r)
 		return
 	}
+	changed := true
 	switch op {
 	case "like", "unlike":
 		if !b.Like || pending {
 			forumForbidden(w, r)
 			return
 		}
+		query := "DELETE FROM forum_likes WHERE post_id=$1 AND user_id=$2"
 		if op == "like" {
-			_, err = tx.Exec(ctx, "INSERT INTO forum_likes(post_id,user_id) VALUES($1,$2) ON CONFLICT DO NOTHING", id, b.UID)
-		} else {
-			_, err = tx.Exec(ctx, "DELETE FROM forum_likes WHERE post_id=$1 AND user_id=$2", id, b.UID)
+			query = "INSERT INTO forum_likes(post_id,user_id) VALUES($1,$2) ON CONFLICT DO NOTHING"
 		}
+		tag, e := tx.Exec(ctx, query, id, b.UID)
+		changed, err = tag.RowsAffected() != 0, e
 	case "pin", "unpin":
 		if !b.Pin || pending || parent != 0 {
 			forumForbidden(w, r)
 			return
 		}
-		if op == "pin" && !pinned {
+		changed = (op == "pin") != pinned
+		if !changed {
+			break
+		}
+		if op == "pin" {
 			if _, err = tx.Exec(ctx, "SELECT pg_advisory_xact_lock(77003001)"); err == nil {
 				var slot int
 				err = tx.QueryRow(ctx, `SELECT n FROM generate_series(1,10) n WHERE NOT EXISTS (SELECT 1 FROM forum_posts WHERE board=$1 AND pin=n) ORDER BY n LIMIT 1`, b.Code).Scan(&slot)
@@ -239,7 +254,7 @@ func (a *handler) forumAction(w http.ResponseWriter, r *http.Request, b *forumBo
 					_, err = tx.Exec(ctx, "UPDATE forum_posts SET pin=$1 WHERE id=$2", slot, id)
 				}
 			}
-		} else if op == "unpin" {
+		} else {
 			_, err = tx.Exec(ctx, "UPDATE forum_posts SET pin=NULL WHERE id=$1", id)
 		}
 	case "approve":
@@ -259,15 +274,16 @@ func (a *handler) forumAction(w http.ResponseWriter, r *http.Request, b *forumBo
 		web.Fail(w, r, 400, "无效的操作")
 		return
 	}
+	if err == nil && changed {
+		action := map[string]string{"like": "点赞", "unlike": "取消点赞", "pin": "置顶", "unpin": "取消置顶", "approve": "通过内容审核", "reject": "驳回内容", "delete": "删除内容"}[op]
+		err = (web.AuditEvent{Category: "内容", Action: action, Detail: fmt.Sprintf("%s #%d · 作者 #%d", b.Code, id, author)}).Record(ctx, tx, b.UID)
+	}
 	if err == nil {
 		err = tx.Commit(ctx)
 	}
 	if err != nil {
 		forumError(w, r, err)
 		return
-	}
-	if op != "like" && op != "unlike" {
-		a.Audit(r, "forum."+op, fmt.Sprintf("%s #%d", b.Code, id))
 	}
 	switch op {
 	case "reject", "approve":

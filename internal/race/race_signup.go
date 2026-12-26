@@ -85,6 +85,8 @@ func (s *raceApp) signup(w http.ResponseWriter, r *http.Request) {
 type raceTx struct {
 	pgx.Tx
 	deletedVideo string
+	event        web.AuditEvent
+	dissolved    bool
 	skipBoard    bool // A pending or rejected submission has no public effect.
 }
 
@@ -106,7 +108,7 @@ func (s *raceApp) change(fn raceChange) http.HandlerFunc {
 			raceError(w, r, err)
 			return
 		}
-		change := raceTx{Tx: tx}
+		change := raceTx{Tx: tx, event: web.AuditEvent{Race: e.ID, Track: t.ID, Category: "成绩"}}
 		id, err := fn(r, &change, e, t)
 		var event raceEvent
 		updateBoard := id != 0 && !change.skipBoard
@@ -117,8 +119,14 @@ func (s *raceApp) change(fn raceChange) http.HandlerFunc {
 			}
 		}
 		if err == nil {
-			detail := fmt.Sprintf("track=%d team=%d member=%d submission=%d decision=%q", t.ID, id, raceID(r.PostFormValue("user")), raceID(r.PostFormValue("submission")), r.PostFormValue("decision"))
-			_, err = tx.Exec(ctx, "INSERT INTO audit_log(actor,action,detail) VALUES ($1,$2,$3)", web.Current(r).ID, r.Pattern, detail)
+			change.event.Team = id
+			if !change.dissolved {
+				change.event.After, err = change.snapshot(ctx)
+			}
+			if err == nil {
+				change.event.Detail = e.Title + " · " + t.Name + " · " + change.event.Detail
+				err = change.event.Record(ctx, tx, web.Current(r).ID)
+			}
 		}
 		if err == nil {
 			err = tx.Commit(ctx)
@@ -232,6 +240,7 @@ func (s *raceApp) register(r *http.Request, tx *raceTx, e race, t raceTrack) (in
 			recipients = append(recipients, email)
 		}
 	}
+	tx.event.Category, tx.event.Action = "报名", "队伍报名"
 	if len(recipients) == 0 {
 		return id, nil
 	}
@@ -262,6 +271,14 @@ func (s *raceApp) removeMember(r *http.Request, tx *raceTx, e race, t raceTrack)
 	if (dissolve && decision != "dissolve") || (!dissolve && decision != "remove") {
 		return 0, raceProblem("请刷新报名表并重新确认移除范围")
 	}
+	tx.event.Category, tx.dissolved = "报名", dissolve
+	action := "移除队员"
+	if dissolve {
+		action = "解散队伍"
+	}
+	if err = tx.before(ctx, action, id, 0); err != nil {
+		return 0, err
+	}
 	if dissolve {
 		_, err = tx.Exec(ctx, "DELETE FROM race_teams WHERE id=$1", id)
 	} else {
@@ -283,6 +300,16 @@ func (s *raceApp) score(r *http.Request, tx *raceTx, e race, t raceTrack) (int64
 	score := strings.TrimSpace(r.PostFormValue("score"))
 	if score != "" && !raceNumber.MatchString(score) {
 		return 0, raceProblem("成绩最多 9 位整数、3 位小数")
+	}
+	action := "人工录分"
+	if score == "" {
+		action = "清空成绩"
+	}
+	if err := tx.before(r.Context(), action, id, 0); err != nil {
+		if err == pgx.ErrNoRows {
+			return 0, raceProblem("队伍不存在")
+		}
+		return 0, err
 	}
 	cmd, err := tx.Exec(r.Context(), "UPDATE race_teams SET score=nullif($1,'')::numeric,manual_score=nullif($1,'')::numeric,manual_at=clock_timestamp(),current_submission=NULL WHERE id=$2 AND track_id=$3", score, id, t.ID)
 	if err == nil && cmd.RowsAffected() != 1 {

@@ -66,6 +66,17 @@ func (s *raceApp) review(r *http.Request, tx *raceTx, _ race, t raceTrack) (int6
 		return 0, raceProblem("请选择审核通过或驳回")
 	}
 	ctx := r.Context()
+	tx.event.Category = "审核"
+	action := "审核通过"
+	if status == "rejected" {
+		action = "驳回成绩"
+	}
+	if err := tx.before(ctx, action, 0, raceID(r.PostFormValue("submission"))); err != nil {
+		if err == pgx.ErrNoRows {
+			return 0, raceProblem("该记录已移除或不属于本组")
+		}
+		return 0, err
+	}
 	var team int64
 	err := tx.QueryRow(ctx, `UPDATE race_submissions x SET review_status=$2,valid=($2='approved'),
  reviewed_by=$1,reviewed_at=clock_timestamp(),rejection_reason=$3

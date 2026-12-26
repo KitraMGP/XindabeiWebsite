@@ -130,7 +130,9 @@ func TestAdminRegistration(t *testing.T) {
 	register(v, 303)
 	if err := a.DB.QueryRow(ctx, `SELECT role='user' AND NOT has_permission(id,'race.signup') AND has_permission(id,'race.review')
  AND EXISTS(SELECT FROM race_review_tracks WHERE user_id=users.id AND track_id=1 AND assigned)
- AND EXISTS(SELECT FROM audit_log WHERE actor=1 AND action='注册账号' AND detail='用户 #'||users.id)
+ AND EXISTS(SELECT FROM audit_log WHERE actor=1 AND action='注册账号' AND detail='用户 #'||users.id
+ AND after_state->>'角色'='普通用户' AND after_state->>'校赛 · 报名'='禁止'
+ AND after_state->>'校赛 · 审核比赛视频'='允许' AND after_state->>'审核组别'='校赛 · 光电组 #1')
  FROM users WHERE student_id='judge1'`).Scan(&ok); err != nil || !ok {
 		t.Fatal("new reviewer did not get the requested scope and overrides", err)
 	}
@@ -139,6 +141,10 @@ func TestAdminRegistration(t *testing.T) {
 	if err := a.DB.QueryRow(ctx, `SELECT role='admin' AND has_permission(id,'docs.post') AND email='t@example.org' AND NOT email_verified
  FROM users WHERE student_id='teacher'`).Scan(&ok); err != nil || !ok {
 		t.Fatal("admin role or optional profile not saved", err)
+	}
+	log := requestAs(t, a, h, 1, "/admin/log?category=权限&q=注册账号", nil, 200)
+	if strings.Count(log, "<article") != 5 || !strings.Contains(log, "发布资料与公告") || !strings.Contains(log, "校赛 · 光电组 #1") || strings.Contains(log, "account-password") || strings.Contains(log, "t@example.org") {
+		t.Fatal("registration history must show only successful registrations and their grants, not credentials or contact details")
 	}
 	v.Set("student_id", "other")
 	v.Del("email")
@@ -277,6 +283,9 @@ func TestReviewAssignments(t *testing.T) {
 	req(1, path, v, 303)
 	req(2, "/admin/reviews", nil, 403)
 	req(2, "/tracks/3/signup", nil, 400)
+	if html := req(1, "/admin/log?category=权限", nil, 200); !strings.Contains(html, "比赛1 · 电磁组 #2") || !strings.Contains(html, "比赛2 · 光电组 #3") || !strings.Contains(html, "审核比赛视频") {
+		t.Fatal("missing review reassignment history")
+	}
 }
 
 func TestAdminGrants(t *testing.T) {

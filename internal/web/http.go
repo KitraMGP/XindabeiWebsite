@@ -117,15 +117,6 @@ func (a *App) Allow(key string, limit int, window time.Duration) bool {
 	limits.items[key] = v
 	return true
 }
-func (a *App) Audit(r *http.Request, action, detail string) {
-	var id int64
-	if u := Current(r); u != nil {
-		id = u.ID
-	}
-	if _, err := a.DB.Exec(r.Context(), "INSERT INTO audit_log(actor,action,detail) VALUES ($1,$2,$3)", id, action, detail); err != nil {
-		log.Print("audit: ", err)
-	}
-}
 func (a *App) Render(w http.ResponseWriter, r *http.Request, name, title, active string, data any) {
 	a.RenderStatus(w, r, 200, name, title, active, data)
 }

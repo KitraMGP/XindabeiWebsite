@@ -191,7 +191,7 @@ func (h *Service) mailAdmin(w http.ResponseWriter, r *http.Request) {
 	if r.Method == "POST" {
 		switch r.PostFormValue("action") {
 		case "retry":
-			_, err = h.DB.Exec(r.Context(), "UPDATE mail_queue SET attempts=0,due=now() WHERE attempts>=24")
+			_, err = h.ExecAudited(r.Context(), u.ID, web.AuditEvent{Category: "系统", Action: "重试失败邮件"}, "UPDATE mail_queue SET attempts=0,due=now() WHERE attempts>=24")
 			msg = "已重新加入队列"
 		case "test":
 			if u.Email == "" {
@@ -206,6 +206,7 @@ func (h *Service) mailAdmin(w http.ResponseWriter, r *http.Request) {
 				web.Fail(w, r, 400, "测试失败，请检查已保存的发信配置")
 				return
 			}
+			err = (web.AuditEvent{Category: "系统", Action: "发送测试邮件"}).Record(r.Context(), h.DB, u.ID)
 			msg = "测试邮件已发至 " + u.Email
 		case "save":
 			form := func(name string) string { return strings.TrimSpace(r.PostFormValue(name)) }
@@ -236,7 +237,7 @@ func (h *Service) mailAdmin(w http.ResponseWriter, r *http.Request) {
 				web.Fail(w, r, 400, "请检查 SMTP 地址、端口、账号、密码和发信邮箱")
 				return
 			}
-			_, err = h.DB.Exec(r.Context(), `UPDATE mail_settings SET enabled=$1,host=$2,port=$3,mode=$4,sender=$5,username=$6,secret=$7 WHERE singleton`, c.Enabled, c.Host, c.Port, c.Mode, c.Sender, c.Name, c.Secret)
+			_, err = h.ExecAudited(r.Context(), u.ID, web.AuditEvent{Category: "系统", Action: "保存邮件配置"}, `UPDATE mail_settings SET enabled=$1,host=$2,port=$3,mode=$4,sender=$5,username=$6,secret=$7 WHERE singleton`, c.Enabled, c.Host, c.Port, c.Mode, c.Sender, c.Name, c.Secret)
 			msg = "配置已保存"
 		default:
 			web.Fail(w, r, 400, "操作无效")
@@ -246,7 +247,6 @@ func (h *Service) mailAdmin(w http.ResponseWriter, r *http.Request) {
 			authUnavailable(w, r)
 			return
 		}
-		h.Audit(r, "mail."+r.PostFormValue("action"), c.Host)
 	}
 	d := struct {
 		Config          mailConfig

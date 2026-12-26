@@ -150,10 +150,24 @@ func (s *raceApp) submit(r *http.Request, tx *raceTx, e race, t raceTrack) (int6
 		if decision != "grant" && decision != "revoke" {
 			return 0, raceProblem("请选择视频公开方式")
 		}
+		submission := raceID(r.PostFormValue("submission"))
+		if submission == 0 {
+			return 0, raceProblem("当前成绩已变更，请刷新页面后重试")
+		}
+		action := "授权公开视频"
+		if decision == "revoke" {
+			action = "撤销公开授权"
+		}
+		if err := tx.before(ctx, action, team, submission); err != nil {
+			if err == pgx.ErrNoRows {
+				return 0, raceProblem("当前成绩已变更，请刷新页面后重试")
+			}
+			return 0, err
+		}
 		// Legacy published rows must also clear their approval on revocation.
 		cmd, err := tx.Exec(ctx, `UPDATE race_submissions x SET consent=$1,published=false FROM race_teams g
  WHERE g.id=$2 AND x.team_id=g.id AND x.id=g.current_submission AND x.id=$3 AND x.valid`,
-			decision == "grant", team, raceID(r.PostFormValue("submission")))
+			decision == "grant", team, submission)
 		if err != nil {
 			return 0, err
 		}
@@ -192,8 +206,11 @@ func (s *raceApp) submit(r *http.Request, tx *raceTx, e race, t raceTrack) (int6
 	if err != nil {
 		return 0, err
 	}
-	_, err = tx.Exec(ctx, `INSERT INTO race_submissions(team_id,video_id,score,user_id,raw_seconds,own_driver,parking_fault,obstacle_removed,missed_loops,wrong_crossings,consent)
- VALUES($1,$2,$3::text::numeric,$4,nullif($5::text,'')::numeric,$6,$7,$8,$9,$10,$11)`, team, video, score, uid, adj.Raw, adj.Driver, adj.Parking, adj.Obstacle, adj.Loops, adj.Crossings, len(r.PostForm["consent"]) == 1 && r.PostFormValue("consent") == "on")
+	if err := tx.before(ctx, "提交成绩", team, 0); err != nil {
+		return 0, err
+	}
+	err = tx.QueryRow(ctx, `INSERT INTO race_submissions(team_id,video_id,score,user_id,raw_seconds,own_driver,parking_fault,obstacle_removed,missed_loops,wrong_crossings,consent)
+ VALUES($1,$2,$3::text::numeric,$4,nullif($5::text,'')::numeric,$6,$7,$8,$9,$10,$11) RETURNING id`, team, video, score, uid, adj.Raw, adj.Driver, adj.Parking, adj.Obstacle, adj.Loops, adj.Crossings, len(r.PostForm["consent"]) == 1 && r.PostFormValue("consent") == "on").Scan(&tx.event.Submission)
 	if err != nil {
 		return 0, err
 	}
@@ -216,6 +233,16 @@ func refreshScore(ctx context.Context, tx pgx.Tx, team int64) error {
 
 func (s *raceApp) moderateSubmission(r *http.Request, tx *raceTx, t raceTrack) (int64, error) {
 	decision := r.PostFormValue("decision")
+	action := map[string]string{"void": "作废成绩", "restore": "恢复成绩", "delete": "删除成绩和视频"}[decision]
+	if action == "" {
+		return 0, raceProblem("请选择成绩处理方式")
+	}
+	if err := tx.before(r.Context(), action, 0, raceID(r.PostFormValue("submission"))); err != nil {
+		if err == pgx.ErrNoRows && decision != "delete" {
+			return 0, raceProblem("只能作废或恢复已通过审核的成绩")
+		}
+		return 0, err
+	}
 	if decision == "delete" {
 		ctx := r.Context()
 		var team int64
@@ -234,9 +261,6 @@ DELETE FROM race_videos v USING removed WHERE v.id=removed.video_id AND v.team_i
 			return 0, err
 		}
 		return team, refreshScore(ctx, tx, team)
-	}
-	if decision != "restore" && decision != "void" {
-		return 0, raceProblem("请选择成绩处理方式")
 	}
 	var team int64
 	err := tx.QueryRow(r.Context(), `UPDATE race_submissions x SET valid=$1 FROM race_teams g

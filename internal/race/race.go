@@ -326,6 +326,7 @@ func (s *raceApp) save(w http.ResponseWriter, r *http.Request) {
 	}
 	defer tx.Rollback(ctx)
 	var changed []int64
+	event := web.AuditEvent{Category: "比赛", Action: "创建比赛", Detail: e.Title}
 	if e.ID == 0 {
 		err = tx.QueryRow(ctx, `INSERT INTO races(title,details,reg_start,reg_end,minimum,maximum,fields,board,xinda)
   VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`, e.Title, e.Details, e.Start, e.End, e.Min, e.Max, e.Fields, e.Board, e.Xinda).Scan(&e.ID)
@@ -336,6 +337,12 @@ func (s *raceApp) save(w http.ResponseWriter, r *http.Request) {
 			_, err = tx.Exec(ctx, "INSERT INTO race_tracks(race_id,name,unit,ascending) VALUES ($1,$2,$3,$4)", e.ID, t.Name, t.Unit, t.Asc)
 		}
 	} else {
+		var previous race
+		if err = tx.QueryRow(ctx, "SELECT "+raceCols+" FROM races r WHERE r.id=$1 FOR UPDATE", e.ID).Scan(previous.dest()...); err != nil {
+			raceError(w, r, err)
+			return
+		}
+		event.Action, event.Before = "修改比赛", previous.auditSettings()
 		var visibilityChanged bool
 		err = tx.QueryRow(ctx, "UPDATE races SET title=$1,details=$2,reg_start=$3,reg_end=$4,board=$5,pending_schedule=false,submit_limit=COALESCE(submit_limit,3) WHERE id=$6 RETURNING xinda,public_videos<>$7", e.Title, e.Details, e.Start, e.End, e.Board, e.ID, e.PublicVideos).Scan(&e.Xinda, &visibilityChanged)
 		if err == nil && (!e.Board || visibilityChanged) {
@@ -353,6 +360,10 @@ func (s *raceApp) save(w http.ResponseWriter, r *http.Request) {
 		_, err = tx.Exec(ctx, "UPDATE races SET self_submit=$1, submit_start=$2, submit_end=$3, submit_limit=$4, public_videos=$5 WHERE id=$6", e.SelfSubmit, e.SubmitStart, e.SubmitEnd, e.SubmitLimit, e.PublicVideos, e.ID)
 	}
 	if err == nil {
+		event.Race, event.After = e.ID, e.auditSettings()
+		err = event.Record(ctx, tx, web.Current(r).ID)
+	}
+	if err == nil {
 		err = tx.Commit(ctx)
 	}
 	if err != nil {
@@ -362,7 +373,6 @@ func (s *raceApp) save(w http.ResponseWriter, r *http.Request) {
 	for _, id := range changed {
 		s.hub.publish(id, raceEvent{})
 	}
-	s.Audit(r, "race.manage", fmt.Sprint(e.ID))
 	http.Redirect(w, r, "/races", 303)
 }
 

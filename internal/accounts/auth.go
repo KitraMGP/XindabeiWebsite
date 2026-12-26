@@ -68,7 +68,12 @@ func Register(a *web.App, m *http.ServeMux) {
 }
 
 func (h *Service) logout(w http.ResponseWriter, r *http.Request) {
-	if _, err := h.DB.Exec(r.Context(), "DELETE FROM sessions WHERE token_hash=$1", web.SessionDigest(r)); err != nil {
+	if u := web.Current(r); u != nil {
+		if _, err := h.ExecAudited(r.Context(), u.ID, web.AuditEvent{Category: "账号", Action: "退出登录"}, "DELETE FROM sessions WHERE token_hash=$1", web.SessionDigest(r)); err != nil {
+			authUnavailable(w, r)
+			return
+		}
+	} else if _, err := h.DB.Exec(r.Context(), "DELETE FROM sessions WHERE token_hash=$1", web.SessionDigest(r)); err != nil {
 		authUnavailable(w, r)
 		return
 	}
@@ -138,7 +143,7 @@ func (h *Service) login(w http.ResponseWriter, r *http.Request) {
 	}
 	token := rand.Text()
 	digest := sha256.Sum256([]byte(token))
-	result, err := h.DB.Exec(r.Context(), `INSERT INTO sessions(token_hash,user_id,expires_at) SELECT $1,id,now()+interval '14 days' FROM users WHERE id=$2 AND password_hash=$3 AND NOT disabled FOR SHARE`, digest[:], id, hash)
+	result, err := h.ExecAudited(r.Context(), id, web.AuditEvent{Category: "账号", Action: "登录"}, `INSERT INTO sessions(token_hash,user_id,expires_at) SELECT $1,id,now()+interval '14 days' FROM users WHERE id=$2 AND password_hash=$3 AND NOT disabled FOR SHARE`, digest[:], id, hash)
 	if err != nil || result.RowsAffected() != 1 {
 		authUnavailable(w, r)
 		return
@@ -291,8 +296,15 @@ func (h *Service) register(w http.ResponseWriter, r *http.Request) {
 		authUnavailable(w, r)
 		return
 	}
-	_, err = h.DB.Exec(r.Context(), `INSERT INTO users(name,qq,grade,student_id,class,phone,password_hash) VALUES($1,$2,$3,$4,$5,$6,$7)`,
-		d.Name, d.QQ, d.Grade, d.StudentID, d.Class, d.Phone, string(hashed))
+	ctx := r.Context()
+	err = pgx.BeginFunc(ctx, h.DB, func(tx pgx.Tx) error {
+		var id int64
+		if err := tx.QueryRow(ctx, `INSERT INTO users(name,qq,grade,student_id,class,phone,password_hash) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id`,
+			d.Name, d.QQ, d.Grade, d.StudentID, d.Class, d.Phone, string(hashed)).Scan(&id); err != nil {
+			return err
+		}
+		return (web.AuditEvent{Category: "账号", Action: "注册账号"}).Record(ctx, tx, id)
+	})
 	if err != nil {
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
@@ -363,7 +375,7 @@ func (h *Service) account(w http.ResponseWriter, r *http.Request) {
 				web.Fail(w, r, 400, msg)
 				return
 			}
-			result, err := h.DB.Exec(ctx, `UPDATE users SET name=$2,grade=$3,class=$4,qq=$5,phone=$6
+			result, err := h.ExecAudited(ctx, u.ID, web.AuditEvent{Category: "账号", Action: "修改个人资料"}, `UPDATE users SET name=$2,grade=$3,class=$4,qq=$5,phone=$6
  WHERE id=$1 AND NOT disabled AND temp_until IS NULL AND has_permission(id,'account.edit')`,
 				u.ID, profile.Name, profile.Grade, profile.Class, profile.QQ, profile.Phone)
 			var conflict *pgconn.PgError
@@ -447,8 +459,10 @@ func (h *Service) account(w http.ResponseWriter, r *http.Request) {
 				if result.RowsAffected() != 1 {
 					return errors.New("password changed")
 				}
-				_, e = tx.Exec(ctx, "DELETE FROM sessions WHERE user_id=$1", u.ID)
-				return e
+				if _, e = tx.Exec(ctx, "DELETE FROM sessions WHERE user_id=$1", u.ID); e != nil {
+					return e
+				}
+				return (web.AuditEvent{Category: "账号", Action: "修改密码"}).Record(ctx, tx, u.ID)
 			})
 			if err != nil {
 				invalid(503, "暂时无法保存，请稍后重试")
@@ -490,6 +504,10 @@ func (h *Service) account(w http.ResponseWriter, r *http.Request) {
 					authUnavailable(w, r)
 					return
 				}
+				if err := (web.AuditEvent{Category: "账号", Action: "发送邮箱验证码"}).Record(ctx, h.DB, u.ID); err != nil {
+					authUnavailable(w, r)
+					return
+				}
 				d.Message = "验证码已发至 " + email + "，10 分钟内有效。"
 				d.PendingEmail = email
 			} else {
@@ -497,7 +515,7 @@ func (h *Service) account(w http.ResponseWriter, r *http.Request) {
 					web.Fail(w, r, 400, "邮箱验证码不正确或已过期")
 					return
 				}
-				result, err := h.DB.Exec(ctx, "UPDATE users SET email=$2,email_verified=true WHERE id=$1 AND email=$3 AND NOT email_verified", u.ID, email, u.Email)
+				result, err := h.ExecAudited(ctx, u.ID, web.AuditEvent{Category: "账号", Action: "验证邮箱"}, "UPDATE users SET email=$2,email_verified=true WHERE id=$1 AND email=$3 AND NOT email_verified", u.ID, email, u.Email)
 				var conflict *pgconn.PgError
 				if errors.As(err, &conflict) && conflict.Code == "23505" {
 					web.Fail(w, r, 409, "该邮箱已绑定其他账号")

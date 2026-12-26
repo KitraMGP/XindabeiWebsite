@@ -120,6 +120,7 @@ func TestMigrationFromLegacy(t *testing.T) {
 	if _, err := a.DB.Exec(ctx, `INSERT INTO users(id,name,qq,nickname,email,grade,student_id,class,phone,password_hash)
  VALUES(2,'成员二','100002','旧作者','2@test.local','25','20250002','自动化一班','13800000000','-');
  INSERT INTO permission_defaults(permission,allowed) VALUES('tech.post',false);
+ INSERT INTO audit_log(actor,action,detail) VALUES(2,'旧操作','保留日志');
  INSERT INTO forum_posts(board,author_id,title,body) VALUES('tech',2,'保留','旧数据')`); err != nil {
 		t.Fatal(err)
 	}
@@ -138,6 +139,14 @@ func TestMigrationFromLegacy(t *testing.T) {
 	if err := a.DB.QueryRow(ctx, `SELECT (SELECT count(*) FROM forum_posts WHERE title='保留')=1 AND
  (SELECT count(*) FROM smartcar_migrations)>=8 AND NOT has_permission(2,'tech.post')`).Scan(&ok); err != nil || !ok {
 		t.Fatal("legacy data not preserved", err)
+	}
+	for _, q := range []string{"UPDATE audit_log SET detail=''", "DELETE FROM audit_log", "TRUNCATE audit_log"} {
+		if _, err := a.DB.Exec(ctx, q); err == nil {
+			t.Fatalf("audit history allowed %s", q)
+		}
+	}
+	if err := a.DB.QueryRow(ctx, `SELECT EXISTS(SELECT FROM audit_log WHERE actor=2 AND detail='保留日志' AND category='历史')`).Scan(&ok); err != nil || !ok {
+		t.Fatal("legacy audit record lost", err)
 	}
 	if _, err := a.DB.Exec(ctx, "UPDATE smartcar_migrations SET checksum='altered' WHERE version=1"); err != nil {
 		t.Fatal(err)

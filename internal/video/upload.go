@@ -203,7 +203,10 @@ func (s *service) write(w http.ResponseWriter, r *http.Request) {
 			if id != v.ID || v.Received != offset || v.Received >= v.Total || int64(len(data)) != min(int64(chunkSize), v.Total-offset) || v.Error != "" {
 				return problem{409, "进度已改变，请重新选择原视频续传"}
 			}
-			return s.appendChunk(ctx, tx, &v, data)
+			if err := s.appendChunk(ctx, tx, &v, data); err != nil || v.Received < v.Total {
+				return err
+			}
+			return (web.AuditEvent{Category: "视频", Action: "上传完成", Team: team, Detail: "视频编号 " + v.ID}).Record(ctx, tx, u.ID)
 		}
 		size, err := strconv.ParseInt(r.PostFormValue("size"), 10, 64)
 		fp := r.PostFormValue("fingerprint")
@@ -243,7 +246,14 @@ func (s *service) write(w http.ResponseWriter, r *http.Request) {
 		}
 		v = upload{ID: rand.Text(), Total: size, Fingerprint: fp}
 		_, err = tx.Exec(ctx, `INSERT INTO race_videos(id,team_id,total,fingerprint) VALUES ($1,$2,$3,$4)`, v.ID, team, size, fp)
-		return err
+		if err != nil {
+			return err
+		}
+		event := web.AuditEvent{Category: "视频", Action: "开始上传", Team: team, After: web.AuditState{"视频编号": v.ID}}
+		if old != "" {
+			event.Action, event.Before = "替换视频草稿", web.AuditState{"视频编号": old}
+		}
+		return event.Record(ctx, tx, u.ID)
 	})
 	if err != nil {
 		reject(w, err)

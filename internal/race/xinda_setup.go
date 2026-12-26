@@ -2,9 +2,11 @@ package race
 
 import (
 	"context"
-	"fmt"
+
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"smartcar/internal/web"
 )
 
 const cupTitle = "湖南科技大学第十二届“童派－信达杯”智能汽车竞赛"
@@ -38,8 +40,7 @@ func PrepareXinda(ctx context.Context, db *pgxpool.Pool) (int64, error) {
 				return err
 			}
 		}
-		_, err = tx.Exec(ctx, "INSERT INTO audit_log(actor,action,detail) VALUES(0,'创建信达杯待开放场次',$1)", fmt.Sprint(id))
-		return err
+		return (web.AuditEvent{Category: "比赛", Action: "创建信达杯待开放场次", Detail: cupTitle, Race: id}).Record(ctx, tx, 0)
 	})
 	return id, err
 }

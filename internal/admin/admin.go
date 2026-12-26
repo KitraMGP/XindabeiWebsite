@@ -31,16 +31,11 @@ type reviewTrack struct {
 	Title, Name      string
 	Assigned, Joined bool
 }
-type logEntry struct {
-	At                    time.Time
-	Actor, Action, Detail string
-}
 type adminPage struct {
 	Items                           []accountInfo
 	Target                          accountInfo
 	Perms                           []permRow
 	ReviewTracks                    []reviewTrack
-	Logs                            []logEntry
 	Search                          string
 	Prev, Next                      int
 	CanEdit, CanGrant, Defaults     bool
@@ -86,39 +81,10 @@ func adminPager(r *http.Request) (adminPage, int) {
 func adminFail(w http.ResponseWriter, r *http.Request) {
 	web.Fail(w, r, 500, "暂时无法读取或保存设置")
 }
-func (a *handler) auditList(w http.ResponseWriter, r *http.Request) {
-	d, offset := adminPager(r)
-	rows, err := a.DB.Query(r.Context(), `SELECT l.created_at,
- (CASE WHEN l.actor=0 THEN '系统' ELSE coalesce(nullif(u.name,''),'用户') END)||' #'||l.actor,l.action,l.detail
- FROM audit_log l LEFT JOIN users u ON u.id=l.actor AND $2 ORDER BY l.id DESC LIMIT 31 OFFSET $1`, offset, web.Current(r).Can("system.users"))
-	if err != nil {
-		adminFail(w, r)
-		return
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var item logEntry
-		if rows.Scan(&item.At, &item.Actor, &item.Action, &item.Detail) != nil {
-			adminFail(w, r)
-			return
-		}
-		d.Logs = append(d.Logs, item)
-	}
-	if rows.Err() != nil {
-		adminFail(w, r)
-		return
-	}
-	if len(d.Logs) > 30 {
-		d.Logs = d.Logs[:30]
-	} else {
-		d.Next = 0
-	}
-	a.Render(w, r, "admin_log", "操作日志", "admin", d)
-}
+
 func canRegister(u *web.User) bool {
 	return u.Can("system.users") && (u.Role == "root" || u.Role == "admin")
 }
-
 func (a *handler) userList(w http.ResponseWriter, r *http.Request) {
 	d, offset := adminPager(r)
 	d.CanRegister = canRegister(web.Current(r))
@@ -205,10 +171,11 @@ func (a *handler) registerUser(w http.ResponseWriter, r *http.Request, d adminPa
 		adminFail(w, r)
 		return
 	}
-	if !a.savePermissions(w, r, tx, &d) {
+	event := web.AuditEvent{Category: "权限", Action: "注册账号", Detail: fmt.Sprintf("用户 #%d", x.ID)}
+	if !a.savePermissions(w, r, tx, &d, &event) {
 		return
 	}
-	if adminCommit(ctx, tx, u.ID, "register", d) != nil {
+	if adminCommit(ctx, tx, u.ID, event) != nil {
 		adminFail(w, r)
 		return
 	}
@@ -264,6 +231,10 @@ func (a *handler) userSettings(w http.ResponseWriter, r *http.Request) {
 		d.CanGrant = editable && u.Can("system.grant")
 		d.CanReset = d.CanEdit && !x.Disabled && (root || u.Role == "admin")
 	}
+	event := web.AuditEvent{Category: "权限", Detail: fmt.Sprintf("用户 #%d", x.ID)}
+	if d.Defaults {
+		event.Detail = "全站默认权限"
+	}
 	if r.Method == "POST" && r.PostFormValue("action") == "reset" {
 		if !d.CanReset {
 			web.Fail(w, r, 403, "没有重置该账号密码的权限")
@@ -274,7 +245,8 @@ func (a *handler) userSettings(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		_, password, err := accounts.ResetPassword(ctx, tx, x.StudentID)
-		if err != nil || adminCommit(ctx, tx, u.ID, "reset", d) != nil {
+		event.Action = "重置密码"
+		if err != nil || adminCommit(ctx, tx, u.ID, event) != nil {
 			adminFail(w, r)
 			return
 		}
@@ -283,23 +255,8 @@ func (a *handler) userSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if d.CanGrant && r.Method == "GET" {
-		rows, e := tx.Query(ctx, `SELECT d.permission,d.allowed,coalesce(p.allowed::text,'inherit') FROM permission_defaults d LEFT JOIN user_permissions p ON d.permission=p.permission AND p.user_id=$1`, x.ID)
-		if e != nil {
-			adminFail(w, r)
-			return
-		}
-		settings := map[string]permRow{}
-		for rows.Next() {
-			var key string
-			var row permRow
-			if rows.Scan(&key, &row.Base, &row.Setting) != nil {
-				rows.Close()
-				adminFail(w, r)
-				return
-			}
-			settings[key] = row
-		}
-		if rows.Err() != nil {
+		settings, err := permissionSettings(ctx, tx, x.ID, false)
+		if err != nil {
 			adminFail(w, r)
 			return
 		}
@@ -308,23 +265,11 @@ func (a *handler) userSettings(w http.ResponseWriter, r *http.Request) {
 			if adminOnly && !(d.Creating && root && a.PermissionActive(p.Key, "admin")) {
 				continue
 			}
-			if !a.ForumEnabled {
-				switch p.Key {
-				case "docs.post":
-					p.Name = "发布资料与公告"
-				case "docs.manage":
-					p.Name = "删除资料与公告"
-				case "docs.moderate":
-					p.Name = "审核资料与公告"
-				case "forum.words":
-					p.Group = "教程资料"
-				}
-			}
 			if (d.Defaults || !root) && !p.Default {
 				continue
 			}
 			v := settings[p.Key]
-			v.Permission = p
+			v.Permission = a.permissionLabel(p)
 			v.AdminOnly = adminOnly
 			d.Perms = append(d.Perms, v)
 		}
@@ -361,10 +306,12 @@ func (a *handler) userSettings(w http.ResponseWriter, r *http.Request) {
 	action := r.PostFormValue("action")
 	switch {
 	case action == "permissions" && d.CanGrant:
-		if !a.savePermissions(w, r, tx, &d) {
+		event.Action = "修改权限"
+		if !a.savePermissions(w, r, tx, &d, &event) {
 			return
 		}
 	case action == "profile" && d.CanEdit:
+		event.Action = "修改资料"
 		if msg := accounts.ReadAdminProfile(r, &x.User); msg != "" {
 			web.Fail(w, r, 400, msg)
 			return
@@ -375,7 +322,11 @@ func (a *handler) userSettings(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	case action == "disable" && d.CanEdit:
-		_, err = tx.Exec(ctx, "UPDATE users SET disabled=$1 WHERE id=$2", r.PostFormValue("disabled") == "true", x.ID)
+		disabled := r.PostFormValue("disabled") == "true"
+		status := map[bool]string{false: "正常", true: "已停用"}
+		event.Action = "更改账号状态"
+		event.Before, event.After = web.AuditState{"账号状态": status[x.Disabled]}, web.AuditState{"账号状态": status[disabled]}
+		_, err = tx.Exec(ctx, "UPDATE users SET disabled=$1 WHERE id=$2", disabled, x.ID)
 	default:
 		web.Fail(w, r, 403, "没有修改权限")
 		return
@@ -384,7 +335,7 @@ func (a *handler) userSettings(w http.ResponseWriter, r *http.Request) {
 		_, err = tx.Exec(ctx, "DELETE FROM sessions WHERE user_id=$1", x.ID)
 	}
 	if err == nil {
-		err = adminCommit(ctx, tx, u.ID, action, d)
+		err = adminCommit(ctx, tx, u.ID, event)
 	}
 	if err != nil {
 		adminFail(w, r)
@@ -393,21 +344,82 @@ func (a *handler) userSettings(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, r.URL.Path+"?saved=1", 303)
 }
 
-func (a *handler) savePermissions(w http.ResponseWriter, r *http.Request, tx pgx.Tx, d *adminPage) bool {
+func (a *handler) permissionLabel(p web.Permission) web.Permission {
+	if !a.ForumEnabled {
+		switch p.Key {
+		case "docs.post":
+			p.Name = "发布资料与公告"
+		case "docs.manage":
+			p.Name = "删除资料与公告"
+		case "docs.moderate":
+			p.Name = "审核资料与公告"
+		case "forum.words":
+			p.Group = "教程资料"
+		}
+	}
+	return p
+}
+
+func permissionSettings(ctx context.Context, tx pgx.Tx, id int64, lockDefaults bool) (map[string]permRow, error) {
+	query := `SELECT d.permission,d.allowed,coalesce(p.allowed::text,'inherit') FROM permission_defaults d LEFT JOIN user_permissions p ON d.permission=p.permission AND p.user_id=$1`
+	if lockDefaults {
+		query += " ORDER BY d.permission FOR UPDATE OF d"
+	}
+	rows, err := tx.Query(ctx, query, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	settings := make(map[string]permRow, len(web.Permissions))
+	for rows.Next() {
+		var key string
+		var row permRow
+		if err := rows.Scan(&key, &row.Base, &row.Setting); err != nil {
+			return nil, err
+		}
+		settings[key] = row
+	}
+	return settings, rows.Err()
+}
+
+const assignedTracks = `SELECT coalesce(string_agg(r.title||' · '||t.name||' #'||t.id, '、' ORDER BY t.id),'无')
+ FROM race_review_tracks v JOIN race_tracks t ON t.id=v.track_id JOIN races r ON r.id=t.race_id
+ WHERE v.user_id=$1 AND v.assigned`
+
+func (a *handler) savePermissions(w http.ResponseWriter, r *http.Request, tx pgx.Tx, d *adminPage, event *web.AuditEvent) bool {
 	ctx := r.Context()
 	root := web.Current(r).Role == "root"
 	x := &d.Target
+	roles := map[string]string{"user": "普通用户", "admin": "管理员"}
+	event.After = web.AuditState{}
+	var settings map[string]permRow
+	if d.Creating {
+		event.After["角色"] = roles[x.Role]
+	} else {
+		// userSettings holds the target user lock; default edits lock the defaults instead.
+		var err error
+		settings, err = permissionSettings(ctx, tx, x.ID, d.Defaults)
+		if err != nil {
+			adminFail(w, r)
+			return false
+		}
+		event.Before = web.AuditState{}
+	}
 	if root && !d.Defaults && !d.Creating {
 		role := r.PostFormValue("role")
 		if role != "admin" && role != "user" {
 			web.Fail(w, r, 400, "角色无效")
 			return false
 		}
+		if role != x.Role {
+			event.Before["角色"], event.After["角色"] = roles[x.Role], roles[role]
+		}
 		if _, err := tx.Exec(ctx, "UPDATE users SET role=$1 WHERE id=$2", role, x.ID); err != nil {
 			adminFail(w, r)
 			return false
 		}
 	}
+	labels := map[string]string{"inherit": "跟随默认", "true": "允许", "false": "禁止"}
 	for _, p := range web.Permissions {
 		active := a.PermissionActive(p.Key, x.Role)
 		if !active || !d.CanGrant || (d.Defaults || !root) && !p.Default {
@@ -420,6 +432,18 @@ func (a *handler) savePermissions(w http.ResponseWriter, r *http.Request, tx pgx
 		value := r.PostFormValue(p.Key)
 		if d.Creating && (!r.PostForm.Has(p.Key) || value == "inherit") {
 			continue
+		}
+		old := settings[p.Key].Setting
+		if d.Defaults {
+			old = strconv.FormatBool(settings[p.Key].Base)
+		}
+		if old != value {
+			label := a.permissionLabel(p)
+			key := label.Group + " · " + label.Name
+			if !d.Creating {
+				event.Before[key] = labels[old]
+			}
+			event.After[key] = labels[value]
 		}
 		var err error
 		if value == "inherit" && !d.Defaults {
@@ -455,7 +479,12 @@ func (a *handler) savePermissions(w http.ResponseWriter, r *http.Request, tx pgx
 			return false
 		}
 	}
+	previous, current := "无", "无"
 	if !d.Creating {
+		if err := tx.QueryRow(ctx, assignedTracks, x.ID).Scan(&previous); err != nil {
+			adminFail(w, r)
+			return false
+		}
 		if _, err := tx.Exec(ctx, `UPDATE race_review_tracks SET assigned=false WHERE user_id=$1 AND assigned`, x.ID); err != nil {
 			adminFail(w, r)
 			return false
@@ -474,17 +503,22 @@ func (a *handler) savePermissions(w http.ResponseWriter, r *http.Request, tx pgx
 			web.Fail(w, r, 400, "组别不存在、重复或该账号已参赛，请重新选择")
 			return false
 		}
+		if err := tx.QueryRow(ctx, assignedTracks, x.ID).Scan(&current); err != nil {
+			adminFail(w, r)
+			return false
+		}
+	}
+	if previous != current {
+		if !d.Creating {
+			event.Before["审核组别"] = previous
+		}
+		event.After["审核组别"] = current
 	}
 	return true
 }
 
-func adminCommit(ctx context.Context, tx pgx.Tx, actor int64, action string, d adminPage) error {
-	detail := fmt.Sprintf("用户 #%d", d.Target.ID)
-	if d.Defaults {
-		detail = "全站默认权限"
-	}
-	label := map[string]string{"register": "注册账号", "permissions": "修改权限", "profile": "修改资料", "disable": "更改账号状态", "reset": "重置密码"}[action]
-	if _, err := tx.Exec(ctx, "INSERT INTO audit_log(actor,action,detail) VALUES($1,$2,$3)", actor, label, detail); err != nil {
+func adminCommit(ctx context.Context, tx pgx.Tx, actor int64, event web.AuditEvent) error {
+	if err := event.Record(ctx, tx, actor); err != nil {
 		return err
 	}
 	return tx.Commit(ctx)

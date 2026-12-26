@@ -305,11 +305,10 @@ func (a *handler) forumWords(w http.ResponseWriter, r *http.Request) {
 			web.Fail(w, r, 400, "请输入有效的敏感词，最多 1000 行、共 20000 字")
 			return
 		}
-		if _, err := a.DB.Exec(r.Context(), "UPDATE forum_filter SET words=$1", words); err != nil {
+		if _, err := a.ExecAudited(r.Context(), web.Current(r).ID, web.AuditEvent{Category: "系统", Action: "更新论坛敏感词"}, "UPDATE forum_filter SET words=$1", words); err != nil {
 			forumError(w, r, err)
 			return
 		}
-		a.Audit(r, "forum.words", "更新论坛敏感词")
 		http.Redirect(w, r, "/admin/words?saved=1", 303)
 		return
 	}

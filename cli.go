@@ -76,8 +76,7 @@ func adminCommand(ctx context.Context, a *web.App, args []string) (string, error
 		if err != nil {
 			return err
 		}
-		_, err = tx.Exec(ctx, "INSERT INTO audit_log(actor,action,detail) VALUES(0,$1,$2)", "本地命令 "+args[1], fmt.Sprintf("用户 #%d", id))
-		return err
+		return (web.AuditEvent{Category: "系统", Action: "本地命令 " + args[1], Detail: fmt.Sprintf("用户 #%d", id)}).Record(ctx, tx, 0)
 	})
 	if err != nil {
 		return "", err

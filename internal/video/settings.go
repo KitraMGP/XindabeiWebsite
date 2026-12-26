@@ -55,12 +55,11 @@ func registerSettings(a *web.App, mux *http.ServeMux) {
 					return
 				}
 			}
-			_, err = a.DB.Exec(r.Context(), "UPDATE video_settings SET kbps=$1,seconds=$2,storage=$3 WHERE singleton", int(kbps*1000), seconds, storage)
+			_, err = a.ExecAudited(r.Context(), web.Current(r).ID, web.AuditEvent{Category: "系统", Action: "视频设置", Detail: fmt.Sprintf("%s %g Mbps %d 秒", storage, kbps, seconds)}, "UPDATE video_settings SET kbps=$1,seconds=$2,storage=$3 WHERE singleton", int(kbps*1000), seconds, storage)
 			if err != nil {
 				web.Fail(w, r, 503, "保存失败")
 				return
 			}
-			a.Audit(r, "视频设置", fmt.Sprintf("%s %g Mbps %d 秒", storage, kbps, seconds))
 			http.Redirect(w, r, "/admin/video?saved=1", 303)
 			return
 		}

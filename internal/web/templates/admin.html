@@ -41,8 +41,33 @@
 <div class="row">{{if .Disabled}}<span class="danger">已停用</span>{{end}}<span class="badge">{{template "role" .Role}}</span><a href="/admin/users/{{.ID}}">查看 ›</a></div></div>
 {{else}}<div class="empty">未找到用户</div>{{end}}</div>{{template "admin_pages" .Data}}{{template "foot" .}}{{end}}
 {{define "admin_log"}}{{template "head" .}}{{template "admin_nav" .}}
-<section class="panel list">{{range .Data.Logs}}<div class="item"><div class="spread"><strong>{{.Action}}</strong><small>{{.Actor}} · {{timefmt .At}}</small></div>{{.Detail}}</div>{{else}}<div class="empty">暂无操作</div>{{end}}</section>
-{{template "admin_pages" .Data}}{{template "foot" .}}{{end}}
+{{with .Data}}
+<form class="audit-filter" method="get">
+<label>操作类别<select name="category"><option value="">全部类别</option>{{range .Categories}}<option {{if eq . $.Data.Category}}selected{{end}}>{{.}}</option>{{end}}</select></label>
+<label>操作人 ID<input name="actor" inputmode="numeric" pattern="[0-9]+" value="{{.Actor}}"></label>
+<label>队伍编号<input name="team" inputmode="numeric" pattern="[0-9]+" value="{{.Team}}"></label>
+<label>提交编号<input name="submission" inputmode="numeric" pattern="[0-9]+" value="{{.Submission}}"></label>
+<label class="audit-search">关键词<input name="q" type="search" maxlength="80" value="{{.Search}}" placeholder="操作、队名{{if can $.User "system.users"}}、姓名{{end}}或驳回原因"></label>
+<div class="row"><button>筛选</button><a href="/admin/log">重置</a></div>
+</form>
+<section class="panel list audit-list" aria-label="操作记录">
+{{range .Logs}}
+<article class="item">
+<div class="audit-row">
+<div><strong>{{.Action}}</strong><div><small>{{.Category}} · #{{.ID}}</small></div></div>
+<div>{{.Detail}}<div class="row small">{{if .Race}}比赛 #{{.Race}}{{end}} {{if .Track}}组别 #{{.Track}}{{end}}
+{{if .Team}}<a href="?team={{.Team}}">队伍 #{{.Team}}</a>{{end}}{{if .Submission}}<a href="?submission={{.Submission}}">提交 #{{.Submission}}</a>{{end}}</div></div>
+<div class="audit-by">{{if .Actor}}<a href="?actor={{.Actor}}">{{if .Name}}{{.Name}}{{else}}用户{{end}} #{{.Actor}}</a>{{if .Role}} <small>{{template "role" .Role}}</small>{{end}}{{else}}系统{{end}}<div class="small">{{.Timestamp}}</div></div>
+</div>
+{{if .Fields}}<details><summary>核对详情</summary>
+<table><thead><tr><th scope="col">核对项</th><th scope="col">操作前</th><th scope="col">操作后</th></tr></thead>
+<tbody>{{range .Fields}}<tr><th scope="row">{{.Key}}</th><td>{{or .Before "—"}}</td><td>{{if ne .Before .After}}<strong>{{or .After "—"}}</strong>{{else}}{{or .After "—"}}{{end}}</td></tr>{{end}}</tbody></table>
+</details>{{end}}
+</article>
+{{else}}<div class="empty">没有符合条件的记录。<a href="/admin/log">查看全部操作</a></div>{{end}}
+</section>
+{{if or .Prev .Next}}<div class="pagination">{{if .Prev}}<a class="btn" href="{{.Prev}}">上一页</a>{{end}}{{if .Next}}<a class="btn" href="{{.Next}}">下一页</a>{{end}}</div>{{end}}
+{{end}}{{template "foot" .}}{{end}}
 {{define "admin_register"}}{{template "head" .}}
 <div class="spread"><h1>注册账号</h1><a href="/admin/users">用户管理</a></div>
 <form method="post" class="stack">{{template "csrf" .}}
