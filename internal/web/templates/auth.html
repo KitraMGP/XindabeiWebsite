@@ -124,7 +124,7 @@
   <form method="post" class="stack">{{template "csrf" .}}
     <input type="hidden" name="action" value="save">
     {{with .Data.Config}}
-    <label><input type="checkbox" name="enabled" {{if .Enabled}}checked{{end}}> 开启发信（个人资料中可选验证邮箱、报名通知）</label>
+    <label class="row"><input type="checkbox" name="enabled" {{if .Enabled}}checked{{end}}> 开启发信（个人资料中可选验证邮箱、报名通知）</label>
     <div class="auth-fields">
       <label>SMTP 服务器<input name="host" value="{{.Host}}" placeholder="smtp.qq.com" maxlength="253" required></label>
       <label>端口<input name="port" type="number" value="{{.Port}}" min="1" max="65535" required></label>

@@ -105,6 +105,12 @@ main[data-mode=home] .topbar #menuItems .race-nav :is(a,button):hover {color:whi
   .graphic::after {content:'';--blur:22px;--fade:78%;background:rgb(183 29 10 / .85)}
   main[data-mode=home] .graphic::after,main[data-mode=home] .poster-haze {opacity:1}
 }
+@media (width > 900px) and (orientation:landscape) {
+  main.moving[data-mode=board] #standings {width:100%}
+}
+@media (width <= 900px), (orientation:portrait) {
+  main.moving[data-mode=board] #standings {height:100%}
+}
 .moving :is(.track,.car,#standings,#editor) {will-change:transform}
 
 /* ---------- red side ---------- */
@@ -259,7 +265,7 @@ dialog[open]::backdrop {opacity:1}
 .calculator label {padding:10px 0}
 .calculator label b {margin-left:auto}
 .calculator output {font:800 24px var(--sans);font-variant-numeric:tabular-nums;display:block}
-.calculator input[type=number] {padding:10px;border:2px solid;width:100%;background:transparent}
+.calculator input[type=number] {width:100%}
 #groupMenu {position:fixed;inset:auto;margin:0;border:0;padding:4px 18px 10px;min-width:min(340px,calc(100vw - 24px));overflow:hidden auto;overscroll-behavior:contain;scrollbar-width:thin;background:var(--paper);color:var(--ink);border-top:4px solid var(--ink);box-shadow:0 18px 50px #0d0d1059;opacity:0;translate:0 -10px;transition:translate .3s var(--spring),opacity var(--quick),display .3s allow-discrete,overlay .3s allow-discrete}
 #groupMenu:popover-open {opacity:1;translate:0}
 @starting-style {#groupMenu:popover-open {opacity:0;translate:0 -10px}}

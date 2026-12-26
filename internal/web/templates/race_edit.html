@@ -1,17 +1,20 @@
 {{define "race_edit"}}{{template "head" .}}
-<form class="panel form stack" method="post">
+<form class="panel form stack race-config" method="post">
 {{template "csrf" .}}
 <div class="spread"><h1>{{if .Data.ID}}比赛设置{{else}}创建比赛{{end}}</h1><a href="/races">返回竞赛报名</a></div>
 {{with .Data}}
 {{if .Xinda}}<div class="panel small">第十二届信达杯自动计分 · 各组取加减秒后最快有效成绩。{{if .Pending}}当前待开放。请填写完整的报名时段、交视频时段及次数，保存后按所填时间开放。{{end}}</div>{{end}}
+<h2>基本信息</h2>
 <label>比赛名称<input required name="title" maxlength="80" value="{{.Title}}" placeholder="例如 信达杯校内智能车大赛"></label>
 <label>比赛说明<textarea name="details" maxlength="2000" rows="4" placeholder="比赛时间、地点、规则与联系方式">{{.Details}}</textarea></label>
+<h2>报名与排名</h2>
 <div class="race-grid">
 <label>报名开始（北京时间）<input type="datetime-local" name="start" value="{{if not .Pending}}{{.Begin}}{{end}}" required></label>
 <label>报名截止（北京时间）<input type="datetime-local" name="end" value="{{if not .Pending}}{{.Finish}}{{end}}" required></label></div>
 <label class="row"><input type="checkbox" name="board" {{if or .Board .Pending}}checked{{end}}>开放实时排行榜</label>
 <label class="row"><input type="checkbox" name="public_videos" {{if .PublicVideos}}checked{{end}}>公开比赛视频</label>
 <small class="muted">开启后，选手授权的当前上榜视频会自动展示给有排行榜权限的登录用户。关闭后保留授权。</small>
+<h2>成绩提交</h2>
 <label class="row"><input type="checkbox" name="self_submit" {{if or .SelfSubmit .Pending}}checked{{end}}>无裁判模式 · 队员凭现场视频提交成绩</label>
 <small class="muted">每次视频提交都须审核通过后才计分。请由最高管理员为各组指定审核员，参赛者不能审核自己报名的组别。</small>
 <div class="race-grid">

@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark"><meta name="darkreader-lock">
+<title>信达杯 · 组件对照台</title>
+<link rel="stylesheet" id="scene" href="/scene.css">
+<link rel="stylesheet" href="/controls.css">
+<link rel="stylesheet" href="/preview.css">
+<script defer src="/preview.js"></script>
+</head>
+<body>
+<div id="editor">
+<header class="mast">
+  <div><div class="edition"><i></i>第十二届信达杯智能车竞赛</div>
+  <h1>组件对照台</h1></div>
+  <div class="lab-options">
+    <label>外观 <select id="theme"><option value="auto">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+    <button id="reset">重置样例</button>
+  </div>
+</header>
+<nav id="index" aria-label="组件分类"></nav>
+<div class="lab-content">
+<p class="intro">点击控件查看实际尺寸和样式。这里使用本地示例数据，不会提交表单或上传文件。</p>
+<section id="buttons">
+<h2>按钮与链接</h2>
+<div class="samples">
+<article><h3>参赛端 · 操作按钮</h3><div class="row">
+<button class="primary">保存修改</button><button class="btn">取消</button><button class="primary" disabled>不可用</button>
+<a class="step" href="#">前往报名</a><a href="#">查看规则</a></div></article>
+<article class="fm-desk"><h3>报名表单 · 主操作</h3><form class="fm-form"><button class="primary">确认报名</button></form></article>
+<article><h3>排行榜 · 展开与对比</h3><div class="row"><button id="toBoard" aria-expanded="false">展开</button>
+<button class="compare" aria-pressed="false">对比成绩</button><button class="compare" disabled>对比成绩</button></div>
+<div id="expanded" class="notice" hidden>已展开完整榜单示例</div></article>
+<article><h3>操作按钮 · 颜色与状态</h3><div class="row"><button class="primary">确认</button><button class="btn">取消</button><button class="btn danger">删除</button><button class="btn" disabled>禁用</button></div></article>
+</div></section>
+<section id="inputs"><h2>输入与校验</h2>
+<div class="samples">
+<article class="fm-desk"><h3>报名 · 下划线输入框</h3>
+<form class="fm-form"><label>队伍名称<input placeholder="请输入队伍名称" required maxlength="20"></label>
+<label>队长学号（只读）<input value="20260001" readonly></label><label>赛道编号（禁用）<input disabled value="T-01"></label></form></article>
+<article class="fm-desk"><h3>报名 · 联系与时间</h3><form class="fm-form"><label>队长姓名<input placeholder="请输入姓名"></label><label>联系邮箱<input type="email" placeholder="name@example.com"></label><label>截止时间<input type="datetime-local" value="2026-12-26T18:00"></label></form></article>
+<article class="docs"><h3>教程资料 · 搜索与多行文本</h3><div class="forum-search"><input type="search" aria-label="搜索资料" placeholder="搜索资料"></div>
+<label>回复内容<textarea rows="3" placeholder="请输入回复内容"></textarea></label></article>
+<article class="fm-desk"><h3>账号 · 校验反馈</h3><form class="fm-form" id="validate" novalidate autocomplete="off">
+<label>学号<input inputmode="numeric" pattern="[0-9]{8}" required placeholder="输入 8 位数字" aria-describedby="hint"></label>
+<div id="hint" class="error" role="status">学号应为 8 位数字</div><button class="primary">校验格式</button></form></article>
+</div></section>
+<section id="selection"><h2>下拉与选择</h2><div class="samples">
+<article class="fm-desk"><h3>参赛端 · 组别与选项</h3><form class="fm-form">
+<label>参赛组别<select><option>光电组</option><option>电磁组</option><option>摄像组</option><option disabled>未开放</option></select></label>
+<div class="row"><label class="row"><input type="radio" name="role" checked>队长</label><label class="row"><input type="radio" name="role">队员</label></div>
+<label class="row"><input type="checkbox" checked>已阅读竞赛规则</label><label class="row"><input type="checkbox" disabled>不可修改</label></form></article>
+<article class="fm-desk"><h3>审核 · 下拉与选项</h3><form class="fm-form"><label>审核状态<select><option>待审核</option><option>已通过</option><option>未通过</option></select></label>
+<label>提交状态<select disabled><option>已完成</option></select></label>
+<div class="row"><label class="row"><input type="checkbox">已审核</label><label class="row"><input type="checkbox" checked disabled>已归档</label></div></form></article>
+<article><h3>赛场 · 组别切换</h3><div class="neighbors">
+<button aria-pressed="true"><b>01</b>光电组<small>18 支队伍</small></button><button aria-pressed="false"><b>02</b>电磁组<small>12 支队伍</small></button>
+<button aria-pressed="false"><b>03</b>摄像组<small>16 支队伍</small></button></div></article>
+<article><h3>经典后台 · 标签页</h3><template><div class="tabs"><a class="active" href="#">全部</a><a href="#">待审核</a><a href="#">已通过</a></div></template></article>
+</div></section>
+<section id="timing"><h2>计时与上传</h2><div class="samples">
+<article class="fm-desk"><h3>成绩提交 · 计时输入</h3><form class="fm-form">
+<fieldset class="timing"><legend>赛道计时</legend><label>原始成绩（秒）<input type="number" name="raw_seconds" min="0" step=".001" placeholder="0.000" value="13.426"></label>
+<label class="row"><input id="penalty" type="checkbox">模拟罚时<b>+2 秒</b></label>
+<div class="timing-sum"><span>最终成绩</span><output id="seconds">13.426</output></div></fieldset></form></article>
+<article class="fm-desk"><h3>成绩视频 · 文件与进度</h3><div data-video>
+<label>选择本地视频<input type="file" accept="video/*"></label>
+<progress max="100" value="42"></progress><small id="percent">42%</small>
+<button id="simulate">模拟上传</button></div>
+<details class="calculator"><summary>展开排名估算示例</summary><label>预计用时<input type="number" min="0" step=".001" value="12.800"></label></details></article>
+</div></section>
+<section id="feedbacks"><h2>提示与浮层</h2><div class="samples">
+<article><h3>参赛端 · 消息与错误</h3><div class="notice">报名信息已保存。</div><div class="error">该队名已被使用，请更换队名。</div></article>
+<article class="fm-desk"><h3>报名 · 状态与截止时间</h3><div class="fm-meta"><span class="poster-stamp">报名中</span><span class="fm-period">12 月 26 日 18:00 截止</span><span class="badge">待审核</span></div>
+<div class="row"><button class="btn" id="alertBtn">确认弹窗</button><button class="btn" id="toastBtn">短提示</button><button class="btn" id="panelBtn">侧边菜单</button></div></article>
+<article><h3>经典后台 · 状态与通知</h3><template><div class="stack notice-demo"><div class="row"><span class="badge">已通过</span><span class="tag">光电组</span></div><p class="notice">报名信息已保存。</p><p class="error">请检查必填项目。</p></div></template></article>
+<article><h3>空状态</h3><p class="empty">暂无开放的排行榜</p><a class="step" href="#">返回赛场</a></article>
+</div></section>
+<section id="lists"><h2>列表与排名</h2>
+<article><h3>排行榜 · 组别入口</h3><div class="editorial-board"><div class="poster-track"><div class="pt-left"><div class="pt-name">光电组</div>18 支队伍</div><div class="pt-right"><a href="#">查看榜单</a></div></div></div></article>
+<article class="board-view"><h3>实时排名 · 本队高亮</h3><div class="board-head"><span>3 支队伍上榜</span><span class="board-live">实时更新</span></div>
+<div class="board-table-wrap"><div><table class="race-board" aria-label="排名示例"><tbody></tbody></table></div></div>
+<div class="pagination"><button class="btn" disabled>上一页</button><span>1 / 2</span><button class="btn">下一页</button></div></article>
+<article><h3>经典后台 · 数据表格</h3><template><div class="table-wrap"><table><thead><tr><th>组别</th><th>队名</th><th>成绩</th><th>操作</th></tr></thead><tbody><tr><td>光电组</td><td>弯道超车队</td><td>13.426</td><td><button>查看</button></td></tr></tbody></table></div></template></article>
+</section>
+</div>
+<footer id="inspect" role="status">样式检查　选择任意控件查看字号、高度、边框和圆角</footer>
+</div>
+<dialog id="feedback"><p>确认保存本次修改？这是本地演示，不会写入数据。</p><form method="dialog"><button class="primary">我知道了</button></form></dialog>
+<dialog id="panel"><div class="bar"><strong id="panelTitle">赛场菜单</strong><button class="close" aria-label="关闭"></button></div><div id="choices"><button>竞赛报名</button><button>成绩提交</button><button aria-pressed="true">排行榜</button><button>教程资料</button><button>通知公告</button></div></dialog>
+<div id="result" role="status" hidden>已保存示例</div>
+</body></html>

@@ -1,19 +1,52 @@
 {{define "admin"}}{{template "head" .}}
-<div class="spread"><h1>管理后台</h1>
-{{if can .User "race.read"}}<form class="row" method="post" action="/account">{{template "csrf" .}}
-  <input type="hidden" name="action" value="view">
-  <small>使用本人账号，报名和提交真实生效</small><button name="view" value="player">切换到选手视角</button>
-</form>{{end}}</div>
-<div class="grid">
-{{if or (can .User "system.users") (can .User "system.grant") (can .User "system.mail") (can .User "video.settings") (can .User "system.log")}}
-<section class="stack panel"><h2>系统</h2>
-{{if or (can .User "system.users") (can .User "system.grant")}}<a href="/admin/users">用户与权限</a>{{end}}
-{{if eq .User.Role "root"}}<a href="/admin/defaults">普通用户默认权限</a>{{end}}
-{{if can .User "video.settings"}}<a href="/admin/video">视频设置</a>{{end}}
-{{if can .User "system.mail"}}<a href="/admin/mail">邮件服务</a>{{end}}
-{{if can .User "system.log"}}<a href="/admin/log">操作日志</a>{{end}}</section>{{end}}
+<section class="ops-hero">
+  <svg class="ops-track" preserveAspectRatio="xMidYMid slice" viewBox="0 0 660 270" aria-hidden="true">
+    <defs>
+      <pattern id="finish" width="22" height="22" patternUnits="userSpaceOnUse"><path d="M0 0h11v11H0zM11 11h11v11H11z"/></pattern>
+      <path id="circuit" d="M-120 415 262 107 Q334 48 400 109 T537 89 L800 -163"/>
+    </defs>
+    <g fill="none"><use href="#circuit" stroke="#f8f5ec" stroke-width="106"/>
+      <use href="#circuit" stroke="#161619" stroke-width="7" stroke-dasharray="20 10"/></g>
+    <g transform="translate(168 182) rotate(-39)"><rect x="-22" y="-55" width="44" height="110" fill="url(#finish)"/></g>
+    <g transform="translate(469 131) rotate(-10)"><g id="ops-car" fill="#121215">
+      <path d="M-62-27h9v54h-9zM-55-5H52V5H-55zM49-26h8v52h-8z"/>
+      <path d="M-48-31h23v62h-23zM19-29h20v58H19z"/>
+      <path d="M-48-18H5L47-8V8L5 18H-48z" fill="#e02b10" stroke="#151518" stroke-width="4"/>
+      <path d="M-37-12h19v24h-19zM15-6l24 3v6L15 6z"/>
+      <path d="M-9-7H7L3-1H-9ZM-9 1H3L7 7H-9Z" fill="white"/>
+    </g></g>
+    <path d="M65 130l26-22-27-6m31 28 26-22-27-6" stroke="#181819" stroke-width="8" fill="none"/>
+    <path d="M320 205h60m-40 14h68m-39 14h32" stroke="#fff" stroke-width="4"/>
+  </svg>
+  <svg class="ops-turn" viewBox="0 0 140 280" aria-hidden="true">
+    <path d="M164 300Q54 170 76 100T170 -16" fill="none" stroke="#f8f5ec" stroke-width="66"/>
+    <path d="M164 300Q54 170 76 100T170 -16" fill="none" stroke="#161619" stroke-width="4" stroke-dasharray="12 7"/>
+    <use href="#ops-car" transform="translate(73 128) rotate(-85) scale(.67)"/>
+    <rect x="-33" y="-11" width="66" height="22" fill="url(#finish)" transform="translate(102 211) rotate(-27)"/>
+  </svg>
+  <div class="ops-kicker">{{template "role" .User.Role}} · {{or .User.Name .User.StudentID}}</div>
+  <h1>管理后台</h1>
+  {{if can .User "race.read"}}<form method="post" action="/account">{{template "csrf" .}}
+    <input type="hidden" name="action" value="view">
+    <button class="primary" name="view" value="player">切换到选手视角</button>
+    <small>使用本人账号，报名和提交真实生效</small>
+  </form>{{end}}
+</section>
+<nav class="ops-grid" aria-label="管理入口">{{template "admin_groups" .}}</nav>
+{{template "foot" .}}{{end}}
+
+{{define "admin_sidebar"}}
+<nav class="ops-nav" aria-label="后台导航">
+  <button id="ops-toggle" type="button" aria-controls="ops-links" aria-expanded="false">后台导航</button>
+  <div id="ops-links"><a href="/admin">管理首页</a>{{template "admin_groups" .}}</div>
+</nav>
+{{end}}
+{{define "admin_groups"}}
+<section class="ops-group"><h2>赛事管理</h2>
+{{if can .User "race.review"}}<a href="/admin/reviews">比赛视频审核</a>{{end}}
+<a href="/races">比赛列表</a>{{if can .User "race.manage"}}<a href="/races/new">创建比赛</a>{{end}}</section>
 {{$admin:=or (eq .User.Role "root") (eq .User.Role "admin")}}
-<section class="stack panel"><h2>{{if forumEnabled}}论坛{{else}}资料与公告{{end}}</h2>
+<section class="ops-group"><h2>{{if forumEnabled}}论坛{{else}}资料与公告{{end}}</h2>
 {{if and forumEnabled (can .User "tech.read")}}<a href="/tech">技术交流</a>{{if can .User "tech.moderate"}}<a href="/tech?view=review">技术交流 · 待审核</a>{{end}}{{end}}
 {{if can .User "docs.read"}}
 <a href="/docs">教程资料</a>
@@ -21,22 +54,26 @@
 {{if and (or forumEnabled $admin) (can .User "docs.moderate")}}<a href="/docs?view=review">教程资料 · 待审核</a>{{end}}
 {{end}}
 {{if and (or forumEnabled $admin) (can .User "forum.words")}}<a href="/admin/words">敏感词</a>{{end}}
-{{if $admin}}<details class="posting"><summary>普通用户内容发布功能</summary>
+{{if and $admin (eq .Title "管理后台")}}<details class="posting"><summary>普通用户内容发布功能</summary>
 <p class="small">{{if forumEnabled}}已开启。设为 <code>FORUM_ENABLED=false</code> 可关闭技术交流和普通用户发布。{{else}}已关闭。技术交流已隐藏，教程资料仅限管理员发布。要开放发帖、评论、点赞，请在 <code>/etc/smartcar/config.env</code> 中设置 <code>FORUM_ENABLED=true</code>。{{end}} 修改后运行 <code>sudo systemctl restart smartcar</code>。</p></details>{{end}}</section>
-<section class="stack panel"><h2>校赛</h2>
-{{if can .User "race.review"}}<a href="/admin/reviews">比赛视频审核</a>{{end}}
-<a href="/races">比赛列表</a>{{if can .User "race.manage"}}<a href="/races/new">创建比赛</a>{{end}}</section>
-</div>{{template "foot" .}}{{end}}
+{{if or (can .User "system.users") (can .User "system.grant") (can .User "system.mail") (can .User "video.settings") (can .User "system.log")}}
+<section class="ops-group"><h2>系统管理</h2>
+{{if or (can .User "system.users") (can .User "system.grant")}}<a href="/admin/users">用户与权限</a>{{end}}
+{{if eq .User.Role "root"}}<a href="/admin/defaults">普通用户默认权限</a>{{end}}
+{{if can .User "video.settings"}}<a href="/admin/video">视频设置</a>{{end}}
+{{if can .User "system.mail"}}<a href="/admin/mail">邮件服务</a>{{end}}
+{{if can .User "system.log"}}<a href="/admin/log">操作日志</a>{{end}}</section>{{end}}
+{{end}}
 {{define "admin_nav"}}<div class="spread"><h1>{{.Title}}</h1><a href="/admin">管理后台</a></div>{{end}}
 {{define "admin_pages"}}{{if or .Prev .Next}}<div class="pagination">
 {{if .Prev}}<a class="btn" href="?page={{.Prev}}&q={{.Search}}">上一页</a>{{end}}
 {{if .Next}}<a class="btn" href="?page={{.Next}}&q={{.Search}}">下一页</a>{{end}}</div>{{end}}{{end}}
 {{define "role"}}{{if eq . "root"}}最高管理员{{else if eq . "admin"}}管理员{{else}}普通用户{{end}}{{end}}
 {{define "admin_users"}}{{template "head" .}}{{template "admin_nav" .}}
-<div class="spread">
+<div class="spread user-tools">
 <form class="row" method="get"><input name="q" value="{{.Data.Search}}" placeholder="ID{{if can .User "system.users"}}、姓名、学号、QQ 或邮箱{{end}}" size="32" maxlength="80" aria-label="搜索用户"><button>搜索</button></form>
 {{if .Data.CanRegister}}<a class="btn primary" href="/admin/users/new">注册账号</a>{{end}}</div>
-<div class="panel list">{{range .Data.Items}}
+<div class="panel list user-list">{{range .Data.Items}}
 <div class="item spread"><div><a href="/admin/users/{{.ID}}">{{if can $.User "system.users"}}{{with .Name}}<strong>{{.}}</strong> · {{end}}{{.StudentID}} {{end}}#{{.ID}}</a></div>
 <div class="row">{{if .Disabled}}<span class="danger">已停用</span>{{end}}<span class="badge">{{template "role" .Role}}</span><a href="/admin/users/{{.ID}}">查看 ›</a></div></div>
 {{else}}<div class="empty">未找到用户</div>{{end}}</div>{{template "admin_pages" .Data}}{{template "foot" .}}{{end}}
@@ -114,7 +151,7 @@
 {{if .Data.CanEdit}}
 <form class="stack" method="post">{{template "csrf" .}}<input type="hidden" name="action" value="profile">
 {{template "admin_profile" $x}}
-<div><button data-confirm="保存后此用户需要重新登录，修改邮箱将清除验证状态。">保存资料</button></div>
+<div><button class="primary" data-confirm="保存后此用户需要重新登录，修改邮箱将清除验证状态。">保存资料</button></div>
 </form>
 {{else}}<div class="row">{{$x.Name}} · {{$x.StudentID}} · {{$x.Grade}} 级 · {{$x.Class}} · {{$x.Phone}} · QQ {{$x.QQ}} · {{$x.Email}}</div>{{end}}</section>{{end}}
 {{if .Data.CanGrant}}

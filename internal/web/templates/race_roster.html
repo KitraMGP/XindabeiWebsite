@@ -1,5 +1,5 @@
 {{define "race_roster"}}{{template "head" .}}
-<div class="panel stack">{{template "race_title" .}}
+<div class="panel stack race-roster">{{template "race_title" .}}
 <div class="spread"><h2>{{if .Data.Scoring}}成绩录入 · {{.Data.Track.Unit}}{{else}}报名表{{end}} · {{len .Data.Entries}} 队</h2>
 {{if and .Data.Race.Board (can .User "race.board")}}<a class="btn race-highlight" href="/tracks/{{.Data.Track.ID}}/board">实时排行榜</a>{{end}}</div>
 {{if .Data.Scoring}}
